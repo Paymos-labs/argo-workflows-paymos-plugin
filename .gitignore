@@ -1,0 +1,22 @@
+# Compiled binaries and build output
+/paymos-executor-plugin
+/paymos-executor-plugin.exe
+/bin/
+/dist/
+*.exe
+*.out
+*.test
+
+# Coverage and profiles
+coverage.out
+*.prof
+
+# Local environment and secrets
+.env
+.env.*
+
+# Editor and OS files
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/

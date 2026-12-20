@@ -1,0 +1,92 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Workflow
+metadata:
+  generateName: paymos-order-checkout-
+  namespace: argo
+spec:
+  entrypoint: checkout-and-fulfill
+  arguments:
+    parameters:
+      - name: project_id
+        value: "prj_example_store"
+      - name: amount
+        value: "49.00"
+      - name: currency
+        value: "USD"
+  templates:
+    - name: checkout-and-fulfill
+      steps:
+        - - name: create-invoice
+            template: paymos-create-invoice
+            arguments:
+              parameters:
+                - name: project_id
+                  value: "{{workflow.parameters.project_id}}"
+                - name: amount
+                  value: "{{workflow.parameters.amount}}"
+                - name: currency
+                  value: "{{workflow.parameters.currency}}"
+                - name: external_order_id
+                  value: "{{workflow.name}}"
+        - - name: wait-settlement
+            template: paymos-wait-invoice
+            arguments:
+              parameters:
+                - name: invoice_id
+                  value: "{{steps.create-invoice.outputs.parameters.invoice_id}}"
+        - - name: fulfill-order
+            template: fulfill
+            arguments:
+              parameters:
+                - name: invoice_id
+                  value: "{{steps.wait-settlement.outputs.parameters.invoice_id}}"
+                - name: status
+                  value: "{{steps.wait-settlement.outputs.parameters.status}}"
+                - name: checkout_url
+                  value: "{{steps.create-invoice.outputs.parameters.hosted_checkout_url}}"
+
+    - name: paymos-create-invoice
+      inputs:
+        parameters:
+          - name: project_id
+          - name: amount
+          - name: currency
+          - name: external_order_id
+      plugin:
+        paymos:
+          action: create_invoice
+          project_id: "{{inputs.parameters.project_id}}"
+          amount: "{{inputs.parameters.amount}}"
+          currency: "{{inputs.parameters.currency}}"
+          external_order_id: "{{inputs.parameters.external_order_id}}"
+
+    - name: paymos-wait-invoice
+      inputs:
+        parameters:
+          - name: invoice_id
+      plugin:
+        paymos:
+          action: wait_invoice
+          invoice_id: "{{inputs.parameters.invoice_id}}"
+          requeue_seconds: 10
+
+    - name: fulfill
+      inputs:
+        parameters:
+          - name: invoice_id
+          - name: status
+          - name: checkout_url
+      container:
+        image: busybox:1.36
+        command: ["sh", "-c"]
+        args:
+          - |
+            echo "Fulfilling settled Paymos invoice {{inputs.parameters.invoice_id}} (status={{inputs.parameters.status}})"
+        securityContext:
+          runAsNonRoot: true
+          runAsUser: 65532
+          readOnlyRootFilesystem: true
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+              - ALL

@@ -1,0 +1,78 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: paymos-executor-plugin
+  namespace: argo
+  labels:
+    workflows.argoproj.io/configmap-type: ExecutorPlugin
+data:
+  sidecar.automountServiceAccountToken: "false"
+  sidecar.container: |
+    name: paymos-executor-plugin
+    image: ghcr.io/paymos-labs/argo-workflows-paymos-plugin:v1.0.0
+    imagePullPolicy: IfNotPresent
+    ports:
+      - name: plugin
+        containerPort: 4355
+        protocol: TCP
+    env:
+      - name: ARGO_EXECUTOR_PLUGIN_LISTEN
+        value: "127.0.0.1:4355"
+      - name: ARGO_EXECUTOR_PLUGIN_TOKEN_FILE
+        value: "/var/run/argo/token"
+      - name: PAYMOS_API_KEY
+        valueFrom:
+          secretKeyRef:
+            name: paymos-credentials
+            key: api-key
+      - name: PAYMOS_API_SECRET
+        valueFrom:
+          secretKeyRef:
+            name: paymos-credentials
+            key: api-secret
+      - name: PAYMOS_WEBHOOK_SECRET
+        valueFrom:
+          secretKeyRef:
+            name: paymos-credentials
+            key: webhook-secret
+            optional: true
+      - name: PAYMOS_SECONDARY_WEBHOOK_SECRET
+        valueFrom:
+          secretKeyRef:
+            name: paymos-credentials
+            key: secondary-webhook-secret
+            optional: true
+    livenessProbe:
+      exec:
+        command:
+          - /paymos-executor-plugin
+          - -healthcheck
+      initialDelaySeconds: 2
+      periodSeconds: 15
+      timeoutSeconds: 3
+    readinessProbe:
+      exec:
+        command:
+          - /paymos-executor-plugin
+          - -healthcheck
+      initialDelaySeconds: 1
+      periodSeconds: 5
+      timeoutSeconds: 3
+    resources:
+      requests:
+        cpu: 50m
+        memory: 32Mi
+      limits:
+        cpu: 250m
+        memory: 128Mi
+    securityContext:
+      runAsNonRoot: true
+      runAsUser: 65532
+      runAsGroup: 65532
+      readOnlyRootFilesystem: true
+      allowPrivilegeEscalation: false
+      capabilities:
+        drop:
+          - ALL
+      seccompProfile:
+        type: RuntimeDefault
